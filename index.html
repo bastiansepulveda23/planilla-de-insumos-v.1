@@ -71,24 +71,21 @@ button{background:var(--c);color:#fff;border:none;border-radius:5px}
 
 <!-- 🔥 FIREBASE -->
 <script type="module">
-import { initializeApp } from "https://www.gstatic.com/firebasejs/12.7.0/firebase-app.js";
-import {
-  getAuth,
-  signInWithEmailAndPassword,
-  createUserWithEmailAndPassword,
-  setPersistence,
-  browserLocalPersistence,
-  signOut
+import { initializeApp, getApps } from "https://www.gstatic.com/firebasejs/12.7.0/firebase-app.js";
+import { 
+  getAuth, 
+  signInWithEmailAndPassword, 
+  signOut, 
+  createUserWithEmailAndPassword 
 } from "https://www.gstatic.com/firebasejs/12.7.0/firebase-auth.js";
-
-import {
-  getFirestore,
-  doc,
-  getDoc,
-  setDoc,
-  addDoc,
-  collection,
-  serverTimestamp
+import { 
+  getFirestore, 
+  doc, 
+  getDoc, 
+  setDoc, 
+  addDoc, 
+  collection, 
+  serverTimestamp 
 } from "https://www.gstatic.com/firebasejs/12.7.0/firebase-firestore.js";
 
 const firebaseConfig = {
@@ -100,89 +97,96 @@ const firebaseConfig = {
   appId: "1:1084849476626:web:02c214da30d04c15c6f4cb"
 };
 
+// App principal
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const db = getFirestore(app);
 
-// sesión persistente
-setPersistence(auth, browserLocalPersistence);
+// App secundaria SOLO para crear usuarios
+const secondaryApp = initializeApp(firebaseConfig, "Secondary");
+const secondaryAuth = getAuth(secondaryApp);
 
-// recordar usuario
-window.addEventListener("load",()=>{
- const saved=localStorage.getItem("abg_user");
- if(saved){user.value=saved;remember.checked=true}
-});
+/* ================= LOGIN ================= */
+window.login = async () => {
+  try {
+    const res = await signInWithEmailAndPassword(
+      auth,
+      email.value,
+      password.value
+    );
 
-window.login = async ()=>{
- try{
-  const cred = await signInWithEmailAndPassword(auth,user.value,pass.value);
+    const ref = doc(db, "usuarios", res.user.uid);
+    const snap = await getDoc(ref);
 
-  if(remember.checked) localStorage.setItem("abg_user",user.value);
-  else localStorage.removeItem("abg_user");
+    if (!snap.exists()) {
+      alert("Usuario sin permisos asignados");
+      await signOut(auth);
+      return;
+    }
 
-  loginBox.style.display="none";
-  prestamo.style.display="block";
+    const rol = snap.data().rol;
 
-  const userRef = doc(db,"usuarios",cred.user.uid);
-  const snap = await getDoc(userRef);
+    loginBox.classList.add("hidden");
+    appBox.classList.remove("hidden");
 
-  let rolFinal = "docente";
+    if (rol === "admin") {
+      adminBox.classList.remove("hidden");
+    }
 
-  // 🔐 ADMIN AUTOMÁTICO POR DOMINIO
-  if(cred.user.email.endsWith("@blestgana.cl")){
-    rolFinal = "admin";
+  } catch (e) {
+    alert("Error de acceso. Verifique usuario o permisos.");
   }
+};
 
-  // crear usuario si no existe
-  if(!snap.exists()){
-    await setDoc(userRef,{
-      email:cred.user.email,
-      rol:rolFinal,
-      creado:serverTimestamp()
+/* ================= LOGOUT ================= */
+window.logout = async () => {
+  await signOut(auth);
+  location.reload();
+};
+
+/* ================= CREAR USUARIO (FIX) ================= */
+window.crearUsuario = async () => {
+  try {
+    const cred = await createUserWithEmailAndPassword(
+      secondaryAuth,
+      newEmail.value,
+      newPass.value
+    );
+
+    await setDoc(doc(db, "usuarios", cred.user.uid), {
+      email: newEmail.value,
+      rol: newRole.value,
+      creado: serverTimestamp()
     });
-  }else{
-    rolFinal = snap.data().rol;
-  }
 
-  if(rolFinal==="admin"){
-    admin.style.display="block";
-  }
+    await signOut(secondaryAuth);
 
- }catch(e){
-  console.error(e);
-  alert("Error de acceso. Verifique usuario o permisos.");
- }
+    alert("Usuario creado correctamente");
+
+    newEmail.value = "";
+    newPass.value = "";
+
+  } catch (e) {
+    alert("Error al crear usuario: " + e.message);
+  }
 };
 
-window.logout = async ()=>{
- await signOut(auth);
- location.reload();
-};
-
-window.crearDocente = async ()=>{
- try{
-  const cred = await createUserWithEmailAndPassword(auth,newUser.value,newPass.value);
-  await setDoc(doc(db,"usuarios",cred.user.uid),{
-    email:newUser.value,
-    rol:"docente",
-    creado:serverTimestamp()
+/* ================= REGISTRO ================= */
+window.registrarPrestamo = async () => {
+  await addDoc(collection(db, "prestamos"), {
+    alumno: alumno.value,
+    curso: curso.value,
+    docente: docente.value,
+    equipo: equipo.value,
+    fecha: serverTimestamp()
   });
-  alert("Docente creado");
- }catch(e){
-  alert("Error al crear docente");
- }
-};
 
-window.registrar = async ()=>{
- await addDoc(collection(db,"prestamos"),{
-  alumno:alumno.value,
-  curso:curso.value,
-  docente:docente.value,
-  equipo:equipo.value,
-  fecha:serverTimestamp()
- });
- alumno.value=curso.value=docente.value=equipo.value="";
- alert("Préstamo registrado");
+  alumno.value = "";
+  curso.value = "";
+  docente.value = "";
+  equipo.value = "";
+
+  alert("Préstamo registrado");
 };
 </script>
 
